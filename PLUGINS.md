@@ -1,13 +1,14 @@
 # Built-in plugin suite
 
-This build is based on **Cyanide-terminus Beta 7 (2.0.9)** and adds the
-features of six community projects as built-in plugins (Cylinder is already
-part of Beta 7 upstream and is kept in sync with its source repository).
-Bundle ID: `com.jbjf.cyanide1` (extension `com.jbjf.cyanide1.controls`).
+This build is based on **Cyanide-terminus Beta 9 (2.0.11)** and adds the
+features of five community projects as built-in plugins on top of upstream
+Beta 9. Bundle ID: `com.jbjf.cyanide1` (extension `com.jbjf.cyanide1.controls`).
+Upstream Beta 9 also includes **Cylinder** (kept from upstream Beta 9, with its
+newer Cylinder-Reborn fixes).
 
 **No plugin runs its own exploit.** There is no vendored Terminus, KRW, KASLR
 or RemoteCall stack from the upstream projects. Every plugin is wired onto
-Cyanide's own beta-7 primitives:
+Cyanide's own beta-9 primitives:
 
 - kernel access: Cyanide's Terminus backend (`terminus_backend_*`,
   `kread64`/`kreadbuf`, `kutils`, `offsets`, `TaskRop/VM`) — the plugin code
@@ -26,7 +27,7 @@ Cyanide's own beta-7 primitives:
 | --- | --- | --- | --- |
 | **Snow Helper** | [jiuyi155/SnowHelper](https://github.com/jiuyi155/SnowHelper) (GPL-3.0) | Stella-style 3D snowfall on the Home Screen, Lock Screen and Dock (`CAEmitterLayer` / `CAEmitterCell`). Colour, density, speed, wind, behind-icons and Dock snow are adjustable and hot-update while live. | One-shot overlay in SpringBoard; respring removes it. |
 | **ShibaPet** | [fucknima/ShibaPet](https://github.com/fucknima/ShibaPet) (GPL-3.0) | Mugi shiba desktop pet in a transparent SpringBoard window: walk cycle, tap (hearts), double-tap (bark), long-press (Zzz), swipe up/left/right (jump / run), two-finger tap (spin). Sprites are served to SpringBoard from a loopback HTTP server. | One-shot overlay; re-running replaces the pet, respring removes it. |
-| **Cylinder** (upstream, 62 scripts + 9 Lua effects) | [vishalvinjapuri/ios-cylinder](https://github.com/vishalvinjapuri/ios-cylinder) (Reed Weichler / Ryan Nair, MIT) | All of Cylinder's original page-swipe effects plus Cube, Inside Cube, Cylinder, Vortex, Flip, Wave, Spin, Scatter and Depth; effects can be combined, the choice screen has a live preview, and the baked CAAnimations run in SpringBoard on their own. | Applied once; runs in SpringBoard with no live loop; respring removes it. |
+| **Cylinder** (upstream Beta 9, 74 scripts + 9 Lua effects) | upstream Beta 9 (Cylinder from [vishalvinjapuri/ios-cylinder](https://github.com/vishalvinjapuri/ios-cylinder), Reed Weichler / Ryan Nair, MIT) | All of Cylinder's original page-swipe effects plus Cube, Inside Cube, Cylinder, Vortex, Flip, Wave, Spin, Scatter and Depth; effects can be combined, the choice screen has a live preview, and the baked CAAnimations run in SpringBoard on their own. | Applied once; runs in SpringBoard with no live loop; respring removes it. |
 | **Cylinder Reborn** | [jaycetheog081-ux/SileoJailed](https://github.com/jaycetheog081-ux/SileoJailed) (L1ght original) | Live Home Screen page-transition engine (Cube, Page Turn, Fade, Zoom, Wave) writing `CATransform3D` + opacity onto each page layer. | 10 Hz live loop, keeps the session open while active. |
 | **Dock 3D** | SileoJailed (L1ght original) | Perspective Dock transform applied to the Dock's icon list layer, re-applied so layout passes do not flatten it. | 10 Hz live loop. |
 | **MobileGoose** | SileoJailed (L1ght original, after pixelomer's MobileGoose) | Transparent SpringBoard overlay walking a goose around the screen with random turns and HONK bubbles. | 10 Hz live loop. |
@@ -81,4 +82,12 @@ Beta 7 — `selftest-beta7-1.log` (`OVERALL PASS`), `pipeline-beta7-1.log`
 (PLAN 15 stages; upstream Cylinder applied "Cylinder is on" with 8784 keyframes
 / 409 animations; Snow Helper, ShibaPet, Cylinder Reborn, Dock 3D and
 MobileGoose all applied; live loops 152–153 ticks with 0 failures; SIGTERM
+cleanup exit code 0, no panic).
+Beta 9 — `selftest-beta9-2.log` (`OVERALL PASS`: Kernel Manager 12 checks,
+Process Memory main-exe `0x100d28000` Mach-O verified, all five tweak
+self-tests, Sileo parser + Chariz network refresh 1373 packages; after the pass
+the upstream Duo cleanup timed out and the device hit a watchdog reboot),
+`pipeline-beta9-1.log` (PLAN 10 stages; upstream Cylinder "Cube is on" applied
+with 17 animations; Snow Helper, ShibaPet, Cylinder Reborn, Dock 3D and
+MobileGoose all applied; live loops 151–152 ticks with 0 failures; SIGTERM
 cleanup exit code 0, no panic).

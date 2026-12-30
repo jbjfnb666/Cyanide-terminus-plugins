@@ -135,6 +135,11 @@ static const NSInteger kSecRepoTweaks       = SectionRepoTweaks;
 static const NSInteger kSecCarPlay          = SectionCarPlay;
 static const NSInteger kSecSwitcherAutoClose = SectionSwitcherAutoClose;
 static const NSInteger kSecCarrierAlias     = SectionCarrierAlias;
+static const NSInteger kSecSnowHelper       = SectionSnowHelper;
+static const NSInteger kSecShibaPet         = SectionShibaPet;
+static const NSInteger kSecCylinderReborn   = SectionCylinderReborn;
+static const NSInteger kSecDock3D           = SectionDock3D;
+static const NSInteger kSecMobileGoose      = SectionMobileGoose;
 static const NSInteger kSecCylinder         = SectionCylinder;
 
 + (NSArray<Package *> *)allPackages
@@ -474,6 +479,12 @@ static const NSInteger kSecCylinder         = SectionCylinder;
         // have nothing to keep applied, so they live only in Settings › One-Time Changes
         // (Lock Screen Timeout, Automation Banners, Passcode Style, OTA Updates,
         // Watch Pairing, Call Recording Sound, Hide Home Bar).
+        // Built-in plugin packages defined below; assigned before list use.
+        __block Package *snowHelper = nil;
+        __block Package *shibaPet = nil;
+        __block Package *cylinderReborn = nil;
+        __block Package *dock3D = nil;
+        __block Package *mobileGoose = nil;
         list = @[
             statBar,
             nsBar,
@@ -597,6 +608,83 @@ static const NSInteger kSecCylinder         = SectionCylinder;
             }),
 
 
+            // ---- Built-in plugin suite (ported from community projects) ----
+            ({
+                Package *pkg_snowHelper = [[Package alloc] initWithIdentifier:@"com.jbjf.plugin.snowhelper"
+                                                               name:@"Snow Helper"
+                                                   shortDescription:@"Stella-style 3D snowfall on Home, Lock Screen and Dock"
+                                                    longDescription:@"Port of SnowHelper (github.com/jiuyi155/SnowHelper): the Stella snowfall effect — CAEmitterLayer snowflakes falling on the Home Screen window, the Lock Screen window and inside the Dock.\n\nColour, density, fall speed, wind, behind-icons and Dock snow are adjustable in the tweak's settings and hot-update while the snow is live.\n\nInstalled purely through Cyanide's SpringBoard RemoteCall session; a respring removes the snow."
+                                                            version:@"1.0"
+                                                             author:@"jiuyi155"
+                                                           category:@"Plugins"
+                                                         symbolName:@"snowflake"
+                                                               kind:PackageInstallKindToggle
+                                                         enabledKey:kSettingsSnowHelperEnabled
+                                                              isNew:YES];
+                pkg_snowHelper.settingsSection = kSecSnowHelper;
+                snowHelper = pkg_snowHelper;
+            }),
+            ({
+                Package *pkg_shibaPet = [[Package alloc] initWithIdentifier:@"com.jbjf.plugin.shibapet"
+                                                               name:@"ShibaPet"
+                                                   shortDescription:@"A Mugi shiba desktop pet on the Home Screen"
+                                                    longDescription:@"Port of ShibaPet (github.com/fucknima/ShibaPet): a cartoon Mugi shiba walks on the Home Screen in its own transparent SpringBoard window.\n\nTap for hearts, double-tap to bark, long-press to nap, swipe up/left/right to jump or run, two-finger tap to spin. Sprites are served to SpringBoard from a loopback server inside Cyanide.\n\nBuilt only from UIKit objects through Cyanide's SpringBoard RemoteCall session; a respring removes the pet."
+                                                            version:@"3.1"
+                                                             author:@"fucknima"
+                                                           category:@"Plugins"
+                                                         symbolName:@"pawprint.fill"
+                                                               kind:PackageInstallKindToggle
+                                                         enabledKey:kSettingsShibaPetEnabled
+                                                              isNew:YES];
+                pkg_shibaPet.settingsSection = kSecShibaPet;
+                shibaPet = pkg_shibaPet;
+            }),
+            ({
+                Package *pkg_cylinder = [[Package alloc] initWithIdentifier:@"com.jbjf.plugin.cylinderreborn"
+                                                               name:@"Cylinder Reborn"
+                                                   shortDescription:@"3D Home Screen page transitions (Cube, Page Turn, Fade, Zoom, Wave)"
+                                                    longDescription:@"Port of Cylinder Reborn from SileoJailed (L1ght original, github.com/jaycetheog081-ux/SileoJailed).\n\nA live RemoteCall loop reads the Home Screen scroll view and writes CATransform3D matrices and opacity onto each page layer. Five styles: Cube, Page Turn, Fade, Zoom and Wave.\n\nStop or respring restores stock page scrolling."
+                                                            version:@"1.0"
+                                                             author:@"L1ght"
+                                                           category:@"Plugins"
+                                                         symbolName:@"cube.transparent.fill"
+                                                               kind:PackageInstallKindToggle
+                                                         enabledKey:kSettingsCylinderRebornEnabled
+                                                              isNew:YES];
+                pkg_cylinder.settingsSection = kSecCylinderReborn;
+                cylinderReborn = pkg_cylinder;
+            }),
+            ({
+                Package *pkg_dock3D = [[Package alloc] initWithIdentifier:@"com.jbjf.plugin.dock3d"
+                                                               name:@"Dock 3D"
+                                                   shortDescription:@"Perspective-tilted Dock with depth"
+                                                    longDescription:@"Port of Dock 3D from SileoJailed (L1ght original, github.com/jaycetheog081-ux/SileoJailed).\n\nApplies a perspective CATransform3D to the Dock's SBIconListView layer and re-applies it periodically so SpringBoard layout passes do not flatten it. Tilt intensity is adjustable.\n\nStop or respring restores the stock Dock."
+                                                            version:@"1.0"
+                                                             author:@"L1ght"
+                                                           category:@"Plugins"
+                                                         symbolName:@"dock.rectangle"
+                                                               kind:PackageInstallKindToggle
+                                                         enabledKey:kSettingsDock3DEnabled
+                                                              isNew:YES];
+                pkg_dock3D.settingsSection = kSecDock3D;
+                dock3D = pkg_dock3D;
+            }),
+            ({
+                Package *pkg_mobileGoose = [[Package alloc] initWithIdentifier:@"com.jbjf.plugin.mobilegoose"
+                                                               name:@"MobileGoose"
+                                                   shortDescription:@"A goose walks around your screen with HONK bubbles"
+                                                    longDescription:@"Port of MobileGoose from SileoJailed (L1ght original, after pixelomer's MobileGoose, github.com/jaycetheog081-ux/SileoJailed).\n\nA transparent SpringBoard overlay window walks a goose around the screen with random turns and HONK bubbles, driven by a 4 Hz RemoteCall loop.\n\nStop or respring removes it."
+                                                            version:@"1.0"
+                                                             author:@"L1ght"
+                                                           category:@"Plugins"
+                                                         symbolName:@"bird.fill"
+                                                               kind:PackageInstallKindToggle
+                                                         enabledKey:kSettingsMobileGooseEnabled
+                                                              isNew:YES];
+                pkg_mobileGoose.settingsSection = kSecMobileGoose;
+                mobileGoose = pkg_mobileGoose;
+            }),
+
             // Higher-risk/manual packages last so their warnings sit below core tweaks.
 #if CYANIDE_EXPERIMENTAL_TWEAKS_AVAILABLE
 #endif
@@ -616,6 +704,11 @@ static const NSInteger kSecCylinder         = SectionCylinder;
             autoClose,
             carPlayWithoutSiri,
             quickLoader,
+            snowHelper,
+            shibaPet,
+            cylinderReborn,
+            dock3D,
+            mobileGoose,
         ];
         for (Package *pkg in list) {
             NSString *reason = catalog_ios27_reason(pkg);
@@ -638,6 +731,7 @@ static const NSInteger kSecCylinder         = SectionCylinder;
         @"Status Bar",
         @"Home Screen",
         @"Theming",
+        @"Plugins",
         @"SpringBoard",
         @"System",
         @"JavaScript Tweaks",

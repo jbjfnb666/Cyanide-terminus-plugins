@@ -101,6 +101,7 @@ static bool bid_is_skippable(const char *bid)
     if (!bid || !*bid) return true;
 
     static const char *deny_exact[] = {
+        "com.jbjf.cyanide1",
         "com.zeroxjf.ios-cyanide1",
         "com.apple.springboard",
         "com.apple.PineBoard",

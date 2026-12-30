@@ -205,6 +205,25 @@ Under **Settings → Launch Options**:
 
 Each tweak has its own section in Settings once installed.
 
+## Built-in plugins
+
+This build (bundle ID `com.jbjf.cyanide1`) adds community projects as built-in
+plugins on top of Beta 7, all running on Cyanide's own kernel R/W and
+SpringBoard RemoteCall session (no separate exploit chain):
+
+- **Tweak packages** (Installer → Plugins, Settings → Tweaks): **Cylinder**
+  (vishalvinjapuri/ios-cylinder, 62 original scripts + nine Lua effects, also
+  part of Beta 7 upstream), **Snow Helper** (jiuyi155/SnowHelper), **ShibaPet**
+  (fucknima/ShibaPet), and the SileoJailed L1ght originals **Cylinder Reborn**,
+  **Dock 3D** and **MobileGoose**.
+- **Tools** (Settings → System): **Kernel Manager**
+  (7775747/ios-kernel-manager), **Process Memory**
+  (yniu6921-cloud/yniu6921-Terminus) and **Sileo Repo Browser** (SileoJailed's
+  read-only jailed repository browser).
+
+See [PLUGINS.md](PLUGINS.md) for the feature list, lifecycle rules, safety
+notes and the on-device validation record.
+
 ## Project status
 
 This repository is a fork of

@@ -66,11 +66,23 @@
 #import "tweaks/switcher_autoclose.h"
 #import "tweaks/carrier_alias.h"
 #import "CarrierAliasViewController.h"
+#import "tweaks/cylinder.h"
+#import "CylinderEffectsViewController.h"
 #import "AppPickerViewController.h"
 #import "tweaks/hide_home_bar.h"
 #import "tweaks/QuickLoader.h"
 #import "tweaks/RepoTweaks.h"
 #import "tweaks/sb_materials.h"
+#import "plugins/snowhelper.h"
+#import "plugins/shibapet.h"
+#import "plugins/cylinderreborn.h"
+#import "plugins/dock3d.h"
+#import "plugins/mobilegoose.h"
+#import "plugins/kernelmanager.h"
+#import "plugins/procmem.h"
+#import "plugins/sileorepo.h"
+#import "plugins/cy_plugin_tools.h"
+#import "plugins/cy_plugin_selftest.h"
 #import <CoreMotion/CoreMotion.h>
 #import <os/lock.h>
 
@@ -631,6 +643,8 @@ NSString * const kSettingsLockedPreviewsEnabled = @"LockedPreviewsEnabled";
 NSString * const kSettingsSwitcherAutoCloseEnabled = @"SwitcherAutoCloseEnabled";
 NSString * const kSettingsCarrierAliasEnabled = @"CarrierAliasEnabled";
 NSString * const kSettingsCarrierAliasRules = @"CarrierAliasRules";
+NSString * const kSettingsCylinderEnabled = @"CylinderEnabled";
+NSString * const kSettingsCylinderEffect = @"CylinderEffect";
 NSString * const kSettingsSwitcherAutoCloseBundles = @"SwitcherAutoCloseBundles";
 NSString * const kSettingsInstallRightAway = @"InstallRightAway";
 NSString * const kSettingsFastLockXLiteEnabled = @"FastLockXLiteEnabled";
@@ -685,6 +699,22 @@ NSString * const kSettingsGravityLiteBouncePct = @"GravityLiteBouncePct";
 NSString * const kSettingsGravityLiteFrictionPct = @"GravityLiteFrictionPct";
 NSString * const kSettingsGravityLiteResistancePct = @"GravityLiteResistancePct";
 NSString * const kSettingsGravityLiteAngularResistancePct = @"GravityLiteAngularResistancePct";
+
+// Built-in plugin suite. Every plugin runs inside Cyanide's own kernel R/W
+// session and SpringBoard RemoteCall session (no second exploit chain).
+NSString * const kSettingsSnowHelperEnabled = @"SnowHelperEnabled";
+NSString * const kSettingsSnowHelperColor = @"SnowHelperColor";
+NSString * const kSettingsSnowHelperDensity = @"SnowHelperDensity";
+NSString * const kSettingsSnowHelperSpeed = @"SnowHelperSpeed";
+NSString * const kSettingsSnowHelperWind = @"SnowHelperWind";
+NSString * const kSettingsSnowHelperBehind = @"SnowHelperBehind";
+NSString * const kSettingsSnowHelperDock = @"SnowHelperDock";
+NSString * const kSettingsShibaPetEnabled = @"ShibaPetEnabled";
+NSString * const kSettingsCylinderRebornEnabled = @"CylinderRebornEnabled";
+NSString * const kSettingsCylinderRebornStyle = @"CylinderRebornStyle";
+NSString * const kSettingsDock3DEnabled = @"Dock3DEnabled";
+NSString * const kSettingsDock3DIntensityPct = @"Dock3DIntensityPct";
+NSString * const kSettingsMobileGooseEnabled = @"MobileGooseEnabled";
 
 NSString * const kSettingsStageStripEnabled = @"StageStripEnabled";
 
@@ -842,6 +872,78 @@ static volatile uint64_t g_themer_repair_generation = 0;
 static volatile int g_themer_stage_suppression_logged = 0;
 static volatile int g_livewp_live_running = 0;
 static volatile int g_livewp_live_stop_requested = 0;
+
+// ---- Built-in plugin suite (plugins/*) -------------------------------------
+static volatile int g_cylinder_live_running = 0;
+static volatile int g_cylinder_live_stop_requested = 0;
+static volatile int g_dock3d_live_running = 0;
+static volatile int g_dock3d_live_stop_requested = 0;
+static volatile int g_goose_live_running = 0;
+static volatile int g_goose_live_stop_requested = 0;
+static const useconds_t kPluginLiveIntervalUS = 100000;   // 10 Hz live loops
+
+static void settings_request_cylinder_stop(void) { g_cylinder_live_stop_requested = 1; }
+static void settings_request_dock3d_stop(void) { g_dock3d_live_stop_requested = 1; }
+static void settings_request_goose_stop(void) { g_goose_live_stop_requested = 1; }
+static BOOL settings_cylinder_running(void) { return g_cylinder_live_running != 0; }
+static BOOL settings_dock3d_running(void) { return g_dock3d_live_running != 0; }
+static BOOL settings_goose_running(void) { return g_goose_live_running != 0; }
+
+static bool settings_stop_snowhelper_registered(BOOL springboardWillDie)
+{
+    if (springboardWillDie) { snowhelper_forget_remote_state(); return false; }
+    return snowhelper_stop_in_session();
+}
+static bool settings_stop_shibapet_registered(BOOL springboardWillDie)
+{
+    if (springboardWillDie) { shibapet_forget_remote_state(); return false; }
+    return shibapet_stop_in_session();
+}
+static bool settings_stop_cylinder_reborn_registered(BOOL springboardWillDie)
+{
+    settings_request_cylinder_stop();
+    if (springboardWillDie) { cylinderreborn_forget_remote_state(); return false; }
+    return cylinderreborn_stop_in_session();
+}
+static bool settings_stop_dock3d_registered(BOOL springboardWillDie)
+{
+    settings_request_dock3d_stop();
+    if (springboardWillDie) { dock3d_forget_remote_state(); return false; }
+    return dock3d_stop_in_session();
+}
+static bool settings_stop_goose_registered(BOOL springboardWillDie)
+{
+    settings_request_goose_stop();
+    if (springboardWillDie) { mobilegoose_forget_remote_state(); return false; }
+    return mobilegoose_stop_in_session();
+}
+
+static bool settings_apply_snowhelper_from_defaults_locked(NSUserDefaults *d)
+{
+    return snowhelper_apply_in_session((int)[d integerForKey:kSettingsSnowHelperColor],
+                                       [d doubleForKey:kSettingsSnowHelperDensity],
+                                       [d doubleForKey:kSettingsSnowHelperSpeed],
+                                       [d doubleForKey:kSettingsSnowHelperWind],
+                                       [d boolForKey:kSettingsSnowHelperBehind],
+                                       [d boolForKey:kSettingsSnowHelperDock]);
+}
+
+static BOOL settings_key_is_plugin_tweak(NSString *key)
+{
+    return [key isEqualToString:kSettingsSnowHelperEnabled] ||
+           [key isEqualToString:kSettingsSnowHelperColor] ||
+           [key isEqualToString:kSettingsSnowHelperDensity] ||
+           [key isEqualToString:kSettingsSnowHelperSpeed] ||
+           [key isEqualToString:kSettingsSnowHelperWind] ||
+           [key isEqualToString:kSettingsSnowHelperBehind] ||
+           [key isEqualToString:kSettingsSnowHelperDock] ||
+           [key isEqualToString:kSettingsShibaPetEnabled] ||
+           [key isEqualToString:kSettingsCylinderRebornEnabled] ||
+           [key isEqualToString:kSettingsCylinderRebornStyle] ||
+           [key isEqualToString:kSettingsDock3DEnabled] ||
+           [key isEqualToString:kSettingsDock3DIntensityPct] ||
+           [key isEqualToString:kSettingsMobileGooseEnabled];
+}
 
 static void settings_mark_tweak_applied(NSString *key, BOOL applied);
 static BOOL settings_sbtools_has_changes(NSUserDefaults *d);
@@ -1048,6 +1150,15 @@ static bool settings_stop_carrieralias_registered(BOOL springboardWillDie)
     return carrieralias_stop_in_session();
 }
 
+static bool settings_stop_cylinder_registered(BOOL springboardWillDie)
+{
+    if (springboardWillDie) {
+        cylinder_forget_remote_state();
+        return false;
+    }
+    return cylinder_stop_in_session();
+}
+
 // Bundle IDs from the setting: separated by commas, spaces or new lines.
 static NSArray<NSString *> *settings_autoclose_bundles(NSUserDefaults *d)
 {
@@ -1182,6 +1293,8 @@ static void settings_each_springboard_cleanup_entry(void (^block)(const Settings
         { kSettingsSwitcherAutoCloseEnabled, "Auto-Close Switcher Cards", NULL, settings_stop_autoclose_registered, autoclose_forget_remote_state, NULL, NO, NO },
         // BOTH NO: name rules that live in SpringBoard on their own.
         { kSettingsCarrierAliasEnabled, "Carrier Alias", NULL, settings_stop_carrieralias_registered, carrieralias_forget_remote_state, NULL, NO, NO },
+        // BOTH NO: it runs in SpringBoard on its own.
+        { kSettingsCylinderEnabled, "Cylinder", NULL, settings_stop_cylinder_registered, cylinder_forget_remote_state, NULL, NO, NO },
         { kSettingsGravityLiteEnabled, "Gravity Lite", settings_request_gravitylite_stop, settings_stop_gravitylite_registered, gravitylite_forget_remote_state, NULL, YES, YES },
         { kSettingsThemerEnabled, "Themer", settings_request_themer_stop, settings_stop_themer_registered, themer_forget_remote_state, settings_themer_running, YES, YES },
         { kSettingsSnowBoardLiteEnabled, "SnowBoard Lite", NULL, settings_stop_themer_registered, themer_forget_remote_state, NULL, YES, YES },
@@ -1193,6 +1306,15 @@ static void settings_each_springboard_cleanup_entry(void (^block)(const Settings
         { kSettingsFastLockXLiteEnabled, "FastLockX Lite", NULL, settings_stop_fastlockx_lite_registered, fastlockx_lite_forget_remote_state, NULL, NO, NO },
         { kSettingsQuickLoaderEnabled, "QuickLoader", NULL, settings_stop_quickloader_registered, NULL, NULL, YES, YES },
         { kSettingsRepoTweaksEnabled, "RepoTweaks", NULL, settings_stop_repotweaks_registered, NULL, NULL, YES, YES },
+        // Built-in plugins (SnowHelper / ShibaPet / Cylinder Reborn / Dock 3D /
+        // MobileGoose). SnowHelper and ShibaPet leave their overlay in
+        // SpringBoard on their own (BOTH NO, like iPad Dock); the three live
+        // loops keep the SpringBoard session while running.
+        { kSettingsSnowHelperEnabled, "Snow Helper", NULL, settings_stop_snowhelper_registered, snowhelper_forget_remote_state, NULL, NO, NO },
+        { kSettingsShibaPetEnabled, "ShibaPet", NULL, settings_stop_shibapet_registered, shibapet_forget_remote_state, NULL, NO, NO },
+        { kSettingsCylinderRebornEnabled, "Cylinder Reborn", settings_request_cylinder_stop, settings_stop_cylinder_reborn_registered, cylinderreborn_forget_remote_state, settings_cylinder_running, YES, YES },
+        { kSettingsDock3DEnabled, "Dock 3D", settings_request_dock3d_stop, settings_stop_dock3d_registered, dock3d_forget_remote_state, settings_dock3d_running, YES, YES },
+        { kSettingsMobileGooseEnabled, "MobileGoose", settings_request_goose_stop, settings_stop_goose_registered, mobilegoose_forget_remote_state, settings_goose_running, YES, YES },
         { nil, "Kill All Apps", NULL, NULL, killallapps_forget_remote_state, NULL, NO, NO },
     };
     size_t count = sizeof(entries) / sizeof(entries[0]);
@@ -1533,6 +1655,7 @@ static NSSet<NSString *> *settings_springboard_oneshot_keys(void)
             kSettingsLockedPreviewsEnabled,
             kSettingsSwitcherAutoCloseEnabled,
             kSettingsCarrierAliasEnabled,
+            kSettingsCylinderEnabled,
             kSettingsDSDisableAppLibrary,
             kSettingsDSDisableIconFlyIn,
             kSettingsDSHideNewAppDots,
@@ -6226,6 +6349,87 @@ static void settings_run_nano_seed_action(void)
     });
 }
 
+// Shared live loop for the plugin suite's animated tweaks (Cylinder Reborn,
+// Dock 3D, MobileGoose). Runs at 10 Hz while the screen is awake and unlocked,
+// holding the RC lock around each in-session tick; exits on disable / cleanup
+// / stop request and on repeated failures.
+static void settings_start_plugin_live_loop(const char *name, NSString *enabledKey,
+                                            volatile int *running, volatile int *stopFlag,
+                                            bool (^tick)(void))
+{
+    if (!settings_device_supported()) return;
+    if (settings_cleanup_in_progress()) return;
+    NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+    if (![d boolForKey:enabledKey]) return;
+    if (__sync_lock_test_and_set(running, 1)) return;
+    if (settings_cleanup_in_progress()) { __sync_lock_release(running); return; }
+    *stopFlag = 0;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSUInteger ticks = 0, failures = 0;
+        uint64_t nextTickUS = settings_now_us();
+        printf("[SETTINGS] %s live loop started interval=%uus\n", name, (unsigned)kPluginLiveIntervalUS);
+        @try {
+            while ([d boolForKey:enabledKey] && *running && !*stopFlag &&
+                   !settings_cleanup_in_progress()) {
+                if (!settings_screen_awake_cached() || settings_screen_locked_cached()) {
+                    settings_live_loop_sleep_interruptible(0, 250000, stopFlag);
+                    nextTickUS = settings_now_us();
+                    continue;
+                }
+                bool ok = false;
+                @synchronized (settings_rc_lock()) {
+                    if (*stopFlag || settings_cleanup_in_progress()) break;
+                    if (!g_springboard_rc_ready) {
+                        failures++;
+                        break;
+                    }
+                    ok = tick ? tick() : false;
+                }
+                ticks++;
+                if (ok) failures = 0;
+                else if (++failures >= settings_live_failure_limit(3)) break;
+                nextTickUS += kPluginLiveIntervalUS;
+                uint64_t nowUS = settings_now_us();
+                if (nowUS < nextTickUS) {
+                    settings_live_loop_sleep_interruptible(nextTickUS,
+                                                           (useconds_t)(nextTickUS - nowUS),
+                                                           stopFlag);
+                } else {
+                    nextTickUS = nowUS;
+                }
+            }
+        } @finally {
+            __sync_lock_release(running);
+            printf("[SETTINGS] %s live loop exited ticks=%lu failures=%lu\n",
+                   name, (unsigned long)ticks, (unsigned long)failures);
+        }
+    });
+}
+
+static void settings_start_cylinder_live_loop(void)
+{
+    settings_start_plugin_live_loop("Cylinder Reborn", kSettingsCylinderRebornEnabled,
+                                    &g_cylinder_live_running, &g_cylinder_live_stop_requested, ^bool{
+        return cylinderreborn_tick_in_session();
+    });
+}
+
+static void settings_start_dock3d_live_loop(void)
+{
+    settings_start_plugin_live_loop("Dock 3D", kSettingsDock3DEnabled,
+                                    &g_dock3d_live_running, &g_dock3d_live_stop_requested, ^bool{
+        return dock3d_tick_in_session();
+    });
+}
+
+static void settings_start_goose_live_loop(void)
+{
+    settings_start_plugin_live_loop("MobileGoose", kSettingsMobileGooseEnabled,
+                                    &g_goose_live_running, &g_goose_live_stop_requested, ^bool{
+        return mobilegoose_tick_in_session();
+    });
+}
+
 static void settings_start_statbar_live_loop(void)
 {
     if (ios27_unavailable_key(kSettingsStatBarEnabled)) return;
@@ -9348,6 +9552,19 @@ static BOOL settings_key_is_carrieralias(NSString *key)
     return [key isEqualToString:kSettingsCarrierAliasEnabled];
 }
 
+static BOOL settings_key_is_cylinder(NSString *key)
+{
+    return [key isEqualToString:kSettingsCylinderEnabled] || [key isEqualToString:kSettingsCylinderEffect];
+}
+
+// It runs in SpringBoard on its own, so one apply is all there is to it.
+static bool settings_apply_cylinder(NSUserDefaults *d)
+{
+    bool ok = cylinder_apply_in_session([d stringForKey:kSettingsCylinderEffect]);
+    settings_mark_tweak_applied(kSettingsCylinderEnabled, ok && [d boolForKey:kSettingsCylinderEnabled]);
+    return ok;
+}
+
 static BOOL settings_key_is_autoclose(NSString *key)
 {
     return [key isEqualToString:kSettingsSwitcherAutoCloseEnabled];
@@ -9968,6 +10185,23 @@ static void settings_schedule_live_apply_for_key(NSString *key)
         return;
     }
 
+    if (settings_key_is_cylinder(key)) {
+        // Off, or changed: not what SpringBoard has now.
+        settings_mark_tweak_applied(kSettingsCylinderEnabled, NO);
+        settings_notify_package_queue_changed_async();
+        if (!g_springboard_rc_ready) return;
+        dispatch_async(dispatch_get_global_queue(0, 0), ^{
+            @synchronized (settings_rc_lock()) {
+                if (settings_cleanup_in_progress() || !g_springboard_rc_ready) return;
+                const BOOL on = [d boolForKey:kSettingsCylinderEnabled];
+                bool ok = on ? settings_apply_cylinder(d) : cylinder_stop_in_session();
+                printf("[SETTINGS] live Cylinder %s result=%d\n", on ? "apply" : "stop", ok);
+            }
+            settings_notify_package_queue_changed_async();
+        });
+        return;
+    }
+
     if (settings_key_is_carrieralias(key)) {
         if ([d boolForKey:kSettingsCarrierAliasEnabled] && g_springboard_rc_ready) {
             dispatch_async(dispatch_get_global_queue(0, 0), ^{
@@ -10402,6 +10636,42 @@ static void settings_schedule_live_apply_for_key(NSString *key)
         return;
     }
 
+    if (settings_key_is_plugin_tweak(key)) {
+        // Hot-update a live plugin tweak while its SpringBoard session is open
+        // (snow parameters, Cylinder style, Dock 3D intensity).
+        if (!g_springboard_rc_ready) return;
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            @synchronized (settings_rc_lock()) {
+                if (settings_cleanup_in_progress() || !g_springboard_rc_ready) return;
+                bool ok = true;
+                if ([key isEqualToString:kSettingsSnowHelperColor] ||
+                    [key isEqualToString:kSettingsSnowHelperDensity] ||
+                    [key isEqualToString:kSettingsSnowHelperSpeed] ||
+                    [key isEqualToString:kSettingsSnowHelperWind] ||
+                    [key isEqualToString:kSettingsSnowHelperBehind] ||
+                    [key isEqualToString:kSettingsSnowHelperDock]) {
+                    if ([d boolForKey:kSettingsSnowHelperEnabled] && snowhelper_has_state())
+                        ok = settings_apply_snowhelper_from_defaults_locked(d);
+                } else if ([key isEqualToString:kSettingsCylinderRebornStyle]) {
+                    if ([d boolForKey:kSettingsCylinderRebornEnabled] && cylinderreborn_has_state()) {
+                        int style = (int)[d integerForKey:kSettingsCylinderRebornStyle];
+                        if (style < 0 || style > 4) style = 0;
+                        ok = cylinderreborn_apply_in_session(style);
+                    }
+                } else if ([key isEqualToString:kSettingsDock3DIntensityPct]) {
+                    if ([d boolForKey:kSettingsDock3DEnabled] && dock3d_has_state()) {
+                        double pct = [d doubleForKey:kSettingsDock3DIntensityPct];
+                        if (pct < 20) pct = 20;
+                        if (pct > 100) pct = 100;
+                        ok = dock3d_apply_in_session(pct / 100.0);
+                    }
+                }
+                printf("[SETTINGS] live plugin apply key=%s result=%d\n", key.UTF8String, ok);
+            }
+        });
+        return;
+    }
+
     if (!settings_key_is_sbc(key) || !g_springboard_rc_ready) return;
 
     uint64_t generation = __sync_add_and_fetch(&g_sbc_live_apply_generation, 1);
@@ -10538,6 +10808,20 @@ void settings_register_defaults(void)
         kSettingsGravityLiteResistancePct: @50,
         kSettingsGravityLiteAngularResistancePct: @0,
 
+        kSettingsSnowHelperEnabled: @NO,
+        kSettingsSnowHelperColor: @0,
+        kSettingsSnowHelperDensity: @10,
+        kSettingsSnowHelperSpeed: @50,
+        kSettingsSnowHelperWind: @0,
+        kSettingsSnowHelperBehind: @NO,
+        kSettingsSnowHelperDock: @YES,
+        kSettingsShibaPetEnabled: @NO,
+        kSettingsCylinderRebornEnabled: @NO,
+        kSettingsCylinderRebornStyle: @0,
+        kSettingsDock3DEnabled: @NO,
+        kSettingsDock3DIntensityPct: @65,
+        kSettingsMobileGooseEnabled: @NO,
+
         kSettingsStageStripEnabled: @NO,
 
         kSettingsLocationSimEnabled: @NO,
@@ -10565,6 +10849,8 @@ void settings_register_defaults(void)
         kSettingsSwitcherAutoCloseEnabled: @NO,
         kSettingsCarrierAliasEnabled: @NO,
         kSettingsCarrierAliasRules: @[],
+        kSettingsCylinderEnabled: @NO,
+        kSettingsCylinderEffect: @"Cube",
         kSettingsSwitcherAutoCloseBundles: @"",
         kSettingsInstallRightAway: @YES,
 
@@ -10753,6 +11039,13 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             BOOL terminusSelfTest = !terminus_backend_file_tools_only() &&
                 [d boolForKey:@"TerminusSelfTest"] &&
                                     !g_terminusSelfTestConsumed;
+            // Hidden plugin-suite validation hook (-CyanidePluginsSelfTest YES):
+            // runs the built-in plugin self-test inside the normal run's kernel
+            // primitive stage + SpringBoard session.
+            static BOOL g_pluginsSelfTestConsumed = NO;
+            BOOL pluginsSelfTest = !terminus_backend_file_tools_only() &&
+                [d boolForKey:@"CyanidePluginsSelfTest"] &&
+                !g_pluginsSelfTestConsumed;
             BOOL runPowercuff = settings_enabled_tweak_should_run(d, kSettingsPowercuffEnabled, pendingOnly);
             // Removed after it was applied: put thermalmonitord back to "off".
             BOOL resetPowercuff = !runPowercuff && !ios27_unavailable_key(kSettingsPowercuffEnabled) &&
@@ -10802,6 +11095,7 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             BOOL relockPreviews = !lockedPreviewsEnabled && lockedpreviews_relock_pending();
             BOOL runAutoClose = settings_enabled_tweak_should_run(d, kSettingsSwitcherAutoCloseEnabled, springBoardPendingOnly);
             BOOL runCarrierAlias = settings_enabled_tweak_should_run(d, kSettingsCarrierAliasEnabled, springBoardPendingOnly);
+            BOOL runCylinder = settings_enabled_tweak_should_run(d, kSettingsCylinderEnabled, springBoardPendingOnly);
             BOOL runThemer = settings_enabled_tweak_should_run(d, kSettingsThemerEnabled, springBoardPendingOnly);
             BOOL runSnowBoardLite = settings_enabled_tweak_should_run(d, kSettingsSnowBoardLiteEnabled, springBoardPendingOnly);
             BOOL runLiveWP = settings_enabled_tweak_should_run(d, kSettingsLiveWPEnabled, springBoardPendingOnly);
@@ -10815,6 +11109,16 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             BOOL runStageStrip = settings_stagestrip_install_allowed() && settings_enabled_tweak_should_run(d, kSettingsStageStripEnabled, springBoardPendingOnly);
             BOOL runFastLockXLite = settings_fastlockx_lite_install_allowed() && settings_enabled_tweak_should_run(d, kSettingsFastLockXLiteEnabled, springBoardPendingOnly);
             BOOL runGravityLite = settings_enabled_tweak_should_run(d, kSettingsGravityLiteEnabled, springBoardPendingOnly);
+            // Built-in plugin tweaks (Installer packages / Settings buttons).
+            BOOL snowHelperEnabled = [d boolForKey:kSettingsSnowHelperEnabled];
+            BOOL cylinderRebornEnabled = [d boolForKey:kSettingsCylinderRebornEnabled];
+            BOOL dock3DEnabled = [d boolForKey:kSettingsDock3DEnabled];
+            BOOL mobileGooseEnabled = [d boolForKey:kSettingsMobileGooseEnabled];
+            BOOL runSnowHelper = settings_enabled_tweak_should_run(d, kSettingsSnowHelperEnabled, springBoardPendingOnly);
+            BOOL runShibaPet = settings_enabled_tweak_should_run(d, kSettingsShibaPetEnabled, springBoardPendingOnly);
+            BOOL runCylinderReborn = settings_enabled_tweak_should_run(d, kSettingsCylinderRebornEnabled, springBoardPendingOnly);
+            BOOL runDock3D = settings_enabled_tweak_should_run(d, kSettingsDock3DEnabled, springBoardPendingOnly);
+            BOOL runMobileGoose = settings_enabled_tweak_should_run(d, kSettingsMobileGooseEnabled, springBoardPendingOnly);
             // Repo sources switched off: skip repo tweaks, and QuickLoader too
             // while its script is one installed from a source.
             BOOL repoSourcesOn = repotweaks_sources_enabled();
@@ -10845,8 +11149,8 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                 forceSpringBoardRefresh = NO;
                 if (runCarPlaySiri) resetPowercuff = NO;
             }
-            BOOL needsSpringBoardWork = runSBTools || runSBC || runDarkTweaks || runStatBar || runNSBar || runNiceBarLite || runAxonLite || runGravityLite || runLayoutExtras || restoreLayoutExtras || runAppSwitcherGrid || runFloatingDock || runLockedPreviews || relockPreviews || runAutoClose || runCarrierAlias || runThemer || runSnowBoardLite || runLiveWP || runStageStrip || runFastLockXLite || runQuickLoader || runRepoTweaks || cleanupDisabledSpringBoardTweaks || undoDarkTweaks;
-            BOOL needsSpringBoard = needsSpringBoardWork || forceSpringBoardRefresh;
+            BOOL needsSpringBoardWork = runSBTools || runSBC || runDarkTweaks || runStatBar || runNSBar || runNiceBarLite || runAxonLite || runGravityLite || runLayoutExtras || restoreLayoutExtras || runAppSwitcherGrid || runFloatingDock || runLockedPreviews || relockPreviews || runAutoClose || runCarrierAlias || runThemer || runSnowBoardLite || runLiveWP || runStageStrip || runFastLockXLite || runQuickLoader || runRepoTweaks || runSnowHelper || runShibaPet || runCylinderReborn || runDock3D || runMobileGoose || cleanupDisabledSpringBoardTweaks || undoDarkTweaks;
+            BOOL needsSpringBoard = needsSpringBoardWork || forceSpringBoardRefresh || pluginsSelfTest;
             if (oneConnection && needsSpringBoard && (runPowercuff || resetPowercuff)) {
                 runPowercuff = NO;
                 resetPowercuff = NO;
@@ -10855,7 +11159,7 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                          "Close Cyanide, open it again and apply Powercuff on its own.\n");
             }
 
-            BOOL hasRunWork = runPowercuff || resetPowercuff || runCarPlaySiri || needsSpringBoard || terminusSelfTest;
+            BOOL hasRunWork = runPowercuff || resetPowercuff || runCarPlaySiri || needsSpringBoard || terminusSelfTest || pluginsSelfTest;
             BOOL skipKernelForVPhoneSpringBoardOnly =
                 cyanide_vphone_debug_build() &&
                 needsSpringBoard &&
@@ -10867,6 +11171,7 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             if (runPowercuff || resetPowercuff) total++;
             if (runCarPlaySiri) total++;
             if (needsSpringBoard) total++;
+            if (pluginsSelfTest) total++;
             if (runSBC) total++;
             if (runDarkTweaks) total++;
             if (runLayoutExtras) total++;
@@ -10880,11 +11185,17 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             if (runNiceBarLite) total++;
             if (runAxonLite) total++;
             if (runGravityLite) total++;
+            if (runSnowHelper) total++;
+            if (runShibaPet) total++;
+            if (runCylinderReborn) total++;
+            if (runDock3D) total++;
+            if (runMobileGoose) total++;
             if (runAppSwitcherGrid) total++;
             if (runFloatingDock) total++;
             if (runLockedPreviews || relockPreviews) total++;
             if (runAutoClose) total++;
             if (runCarrierAlias) total++;
+            if (runCylinder) total++;
             if (runStageStrip) total++;
             if (runFastLockXLite) total++;
             if (runQuickLoader) total++;
@@ -10908,7 +11219,13 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             if (runLockedPreviews) [enabledTweaks addObject:@"locked-previews"];
             if (runAutoClose) [enabledTweaks addObject:@"switcher-autoclose"];
             if (runCarrierAlias) [enabledTweaks addObject:@"carrier-alias"];
+            if (runCylinder) [enabledTweaks addObject:@"cylinder"];
             if (runGravityLite) [enabledTweaks addObject:[NSString stringWithFormat:@"gravity(%ld%%)", (long)[d integerForKey:kSettingsGravityLiteMagnitudePct]]];
+            if (runSnowHelper) [enabledTweaks addObject:@"snowhelper"];
+            if (runShibaPet) [enabledTweaks addObject:@"shibapet"];
+            if (runCylinderReborn) [enabledTweaks addObject:@"cylinder-reborn"];
+            if (runDock3D) [enabledTweaks addObject:@"dock3d"];
+            if (runMobileGoose) [enabledTweaks addObject:@"mobilegoose"];
             if (runCarPlaySiri) [enabledTweaks addObject:@"carplay-without-siri"];
             if (runPowercuff) [enabledTweaks addObject:[NSString stringWithFormat:@"power(%@)", [d stringForKey:kSettingsPowercuffLevel] ?: @"nominal"]];
             if (runDarkTweaks) [enabledTweaks addObject:@"springboard-tweaks"];
@@ -10923,6 +11240,7 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
             if (cleanupDisabledSpringBoardTweaks) [enabledTweaks addObject:@"cleanup"];
             if (undoDarkTweaks) [enabledTweaks addObject:@"dark-off"];
             if (forceSpringBoardRefresh) [enabledTweaks addObject:@"springboard-refresh"];
+            if (pluginsSelfTest) [enabledTweaks addObject:@"plugins-selftest"];
             log_user("[PLAN] %lu stages: %s\n",
                      (unsigned long)total,
                      enabledTweaks.count ? [[enabledTweaks componentsJoinedByString:@", "] UTF8String] : "none");
@@ -11396,10 +11714,14 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                              rcPassed ? "PASS" : "FAIL");
                     passed = passed && rcPassed;
                 }
-                runSucceeded = passed;
-                runCompletionMessage = passed ?
-                    @"Terminus self-test passed." : @"Terminus self-test failed.";
-                return;
+                if (passed && pluginsSelfTest) {
+                    log_user("[TERMINUS] self-test passed; continuing to the plugin suite self-test.\n");
+                } else {
+                    runSucceeded = passed;
+                    runCompletionMessage = passed ?
+                        @"Terminus self-test passed." : @"Terminus self-test failed.";
+                    return;
+                }
             }
 
 
@@ -11471,6 +11793,26 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                         return;
                     }
                     log_user("[OK] SpringBoard channel open.\n");
+
+                    // Hidden on-device validation hook for the built-in plugin
+                    // suite (-CyanidePluginsSelfTest YES): exercises every
+                    // plugin through this same session and stops what it started.
+                    if (pluginsSelfTest) {
+                        g_pluginsSelfTestConsumed = YES;
+                        settings_progress(&step, total, "Running plugin self-test");
+                        BOOL pluginsOK = cy_plugins_self_test_locked();
+                        BOOL networkOK = cy_plugins_network_self_test();
+                        log_user("[PLUGIN-SELFTEST] OVERALL %s\n",
+                                 (pluginsOK && networkOK) ? "PASS" : "FAIL");
+                        if (!(pluginsOK && networkOK)) {
+                            runSucceeded = NO;
+                            runCompletionMessage = @"Plugin self-test failed. Check the log.";
+                            return;
+                        }
+                        // Passed: fall through so any enabled plugin tweak is
+                        // applied through the normal run pipeline below (and
+                        // the session is reopened for it like any other run).
+                    }
 
                     // Before anything is reinstalled: what the last run left.
                     BOOL lockWasApplied = [d boolForKey:kSettingsDSDoubleTapToLock] &&
@@ -11604,6 +11946,81 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                             gravitylite_stop_in_session();
                             settings_mark_tweak_applied(kSettingsGravityLiteEnabled, NO);
                         }
+                    }
+
+                    if ((sessionLost = settings_run_session_lost_locked())) {
+                        runCompletionMessage = sessionLost;
+                        return;
+                    }
+                    if (runSnowHelper) {
+                        settings_progress(&step, total, "Applying Snow Helper snowfall");
+                        bool ok = settings_apply_snowhelper_from_defaults_locked(d);
+                        settings_mark_tweak_applied(kSettingsSnowHelperEnabled,
+                                                    ok && [d boolForKey:kSettingsSnowHelperEnabled]);
+                        log_user("%s Snow Helper %s.\n", ok ? "[OK]" : "[WARN]",
+                                 ok ? "snowfall installed in SpringBoard" : "did not apply cleanly");
+                        if (!ok) [runWarnings addObject:@"Snow Helper"];
+                    }
+
+                    if ((sessionLost = settings_run_session_lost_locked())) {
+                        runCompletionMessage = sessionLost;
+                        return;
+                    }
+                    if (runShibaPet) {
+                        settings_progress(&step, total, "Placing ShibaPet on the Home Screen");
+                        bool ok = shibapet_apply_in_session();
+                        settings_mark_tweak_applied(kSettingsShibaPetEnabled,
+                                                    ok && [d boolForKey:kSettingsShibaPetEnabled]);
+                        log_user("%s ShibaPet %s.\n", ok ? "[OK]" : "[WARN]",
+                                 ok ? "pet placed on SpringBoard" : "did not place the pet");
+                        if (!ok) [runWarnings addObject:@"ShibaPet"];
+                    }
+
+                    if ((sessionLost = settings_run_session_lost_locked())) {
+                        runCompletionMessage = sessionLost;
+                        return;
+                    }
+                    if (runCylinderReborn) {
+                        settings_progress(&step, total, "Starting Cylinder Reborn page transitions");
+                        int style = (int)[d integerForKey:kSettingsCylinderRebornStyle];
+                        if (style < 0 || style > 4) style = 0;
+                        bool ok = cylinderreborn_apply_in_session(style);
+                        settings_mark_tweak_applied(kSettingsCylinderRebornEnabled,
+                                                    ok && [d boolForKey:kSettingsCylinderRebornEnabled]);
+                        log_user("%s Cylinder Reborn %s.\n", ok ? "[OK]" : "[WARN]",
+                                 ok ? "page transition engine active" : "did not start cleanly");
+                        if (!ok) [runWarnings addObject:@"Cylinder Reborn"];
+                    }
+
+                    if ((sessionLost = settings_run_session_lost_locked())) {
+                        runCompletionMessage = sessionLost;
+                        return;
+                    }
+                    if (runDock3D) {
+                        settings_progress(&step, total, "Applying Dock 3D perspective");
+                        double intensityPct = [d doubleForKey:kSettingsDock3DIntensityPct];
+                        if (intensityPct < 20) intensityPct = 20;
+                        if (intensityPct > 100) intensityPct = 100;
+                        bool ok = dock3d_apply_in_session(intensityPct / 100.0);
+                        settings_mark_tweak_applied(kSettingsDock3DEnabled,
+                                                    ok && [d boolForKey:kSettingsDock3DEnabled]);
+                        log_user("%s Dock 3D %s.\n", ok ? "[OK]" : "[WARN]",
+                                 ok ? "perspective applied to the Dock" : "did not apply cleanly");
+                        if (!ok) [runWarnings addObject:@"Dock 3D"];
+                    }
+
+                    if ((sessionLost = settings_run_session_lost_locked())) {
+                        runCompletionMessage = sessionLost;
+                        return;
+                    }
+                    if (runMobileGoose) {
+                        settings_progress(&step, total, "Releasing MobileGoose on SpringBoard");
+                        bool ok = mobilegoose_apply_in_session();
+                        settings_mark_tweak_applied(kSettingsMobileGooseEnabled,
+                                                    ok && [d boolForKey:kSettingsMobileGooseEnabled]);
+                        log_user("%s MobileGoose %s.\n", ok ? "[OK]" : "[WARN]",
+                                 ok ? "the goose is loose on SpringBoard" : "did not start");
+                        if (!ok) [runWarnings addObject:@"MobileGoose"];
                     }
 
                     if ((sessionLost = settings_run_session_lost_locked())) {
@@ -11802,6 +12219,18 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                                                     ok && [d boolForKey:kSettingsCarrierAliasEnabled]);
                         printf("[SETTINGS] Carrier Alias result=%d\n", ok);
                         if (!ok) [runWarnings addObject:@"Carrier Alias"];
+                    }
+
+                    // After everything that moves icons: Cylinder reads where they are.
+                    if ((sessionLost = settings_run_session_lost_locked())) {
+                        runCompletionMessage = sessionLost;
+                        return;
+                    }
+                    if (runCylinder) {
+                        settings_progress(&step, total, "Adding page effects");
+                        bool ok = settings_apply_cylinder(d);
+                        printf("[SETTINGS] Cylinder result=%d\n", ok);
+                        if (!ok) [runWarnings addObject:@"Cylinder"];
                     }
 
                     if ((sessionLost = settings_run_session_lost_locked())) {
@@ -12067,6 +12496,21 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                     settings_start_axonlite_live_loop();
                 } else if (!axonLiteEnabled) {
                     g_axonlite_live_stop_requested = 1;
+                }
+                if (runCylinderReborn) {
+                    settings_start_cylinder_live_loop();
+                } else if (!cylinderRebornEnabled) {
+                    g_cylinder_live_stop_requested = 1;
+                }
+                if (runDock3D) {
+                    settings_start_dock3d_live_loop();
+                } else if (!dock3DEnabled) {
+                    g_dock3d_live_stop_requested = 1;
+                }
+                if (runMobileGoose) {
+                    settings_start_goose_live_loop();
+                } else if (!mobileGooseEnabled) {
+                    g_goose_live_stop_requested = 1;
                 }
             }
 
@@ -17398,6 +17842,72 @@ static NSUInteger settings_tab_index_for_title(UITabBarController *tab, NSString
     ];
 }
 
+- (NSArray<NSDictionary *> *)snowHelperRows
+{
+    return @[
+        @{ @"kind": @"info", @"title": @"Snow Helper (Stella snowfall)",
+           @"subtitle": @"3D snowfall on the Home Screen, Lock Screen and Dock via CAEmitterLayer, ported from SnowHelper (jiuyi155/SnowHelper). Runs inside Cyanide's SpringBoard session; a respring removes it." },
+        @{ @"kind": @"slider", @"key": kSettingsSnowHelperColor,
+           @"title": @"Snow colour (0 white · 1 ice blue · 2 pink · 3 gold)",
+           @"min": @0, @"max": @3, @"step": @1, @"default": @0 },
+        @{ @"kind": @"slider", @"key": kSettingsSnowHelperDensity, @"title": @"Density (birth rate)",
+           @"min": @1, @"max": @80, @"step": @1, @"default": @10 },
+        @{ @"kind": @"slider", @"key": kSettingsSnowHelperSpeed, @"title": @"Fall speed",
+           @"min": @5, @"max": @100, @"step": @1, @"default": @50 },
+        @{ @"kind": @"slider", @"key": kSettingsSnowHelperWind, @"title": @"Wind",
+           @"min": @(-80), @"max": @80, @"step": @1, @"default": @0 },
+        @{ @"kind": @"toggle", @"key": kSettingsSnowHelperBehind, @"title": @"Behind Home Screen icons" },
+        @{ @"kind": @"toggle", @"key": kSettingsSnowHelperDock, @"title": @"Also snow in the Dock" },
+        @{ @"kind": @"button", @"title": @"Apply / Update Snow Now", @"action": @"snowhelper-apply", @"style": @"prominent" },
+        @{ @"kind": @"button", @"title": @"Stop Snow", @"action": @"snowhelper-stop", @"destructive": @YES },
+    ];
+}
+
+- (NSArray<NSDictionary *> *)shibaPetRows
+{
+    return @[
+        @{ @"kind": @"info", @"title": @"ShibaPet desktop pet",
+           @"subtitle": @"A Mugi shiba walks on the Home Screen (6-frame walk cycle). Tap for hearts, double-tap to bark, long-press to nap, swipe up/left/right to jump or run, two-finger tap to spin. Ported from ShibaPet (fucknima/ShibaPet)." },
+        @{ @"kind": @"button", @"title": @"Place / Refresh Pet on Home Screen", @"action": @"shibapet-apply", @"style": @"prominent" },
+        @{ @"kind": @"button", @"title": @"Remove Pet", @"action": @"shibapet-stop", @"destructive": @YES },
+    ];
+}
+
+- (NSArray<NSDictionary *> *)cylinderRebornRows
+{
+    return @[
+        @{ @"kind": @"info", @"title": @"Cylinder Reborn",
+           @"subtitle": @"Live Home Screen page-transition engine (L1ght original, via SileoJailed). Reads the page scroll view and writes CATransform3D + opacity onto each page layer. Stop or respring restores stock scrolling." },
+        @{ @"kind": @"slider", @"key": kSettingsCylinderRebornStyle,
+           @"title": @"Effect (0 Cube · 1 Page Turn · 2 Fade · 3 Zoom · 4 Wave)",
+           @"min": @0, @"max": @4, @"step": @1, @"default": @0 },
+        @{ @"kind": @"button", @"title": @"Start / Restart Effect", @"action": @"cylinder-apply", @"style": @"prominent" },
+        @{ @"kind": @"button", @"title": @"Stop Effect", @"action": @"cylinder-stop", @"destructive": @YES },
+    ];
+}
+
+- (NSArray<NSDictionary *> *)dock3DRows
+{
+    return @[
+        @{ @"kind": @"info", @"title": @"Dock 3D",
+           @"subtitle": @"Perspective-tilted Dock with depth (L1ght original, via SileoJailed). Applies a CATransform3D to the Dock's icon list layer and re-applies it periodically so layout passes do not flatten it." },
+        @{ @"kind": @"slider", @"key": kSettingsDock3DIntensityPct, @"title": @"Tilt intensity",
+           @"min": @20, @"max": @100, @"step": @5, @"unit": @"%", @"default": @65 },
+        @{ @"kind": @"button", @"title": @"Apply Dock 3D", @"action": @"dock3d-apply", @"style": @"prominent" },
+        @{ @"kind": @"button", @"title": @"Stop Dock 3D", @"action": @"dock3d-stop", @"destructive": @YES },
+    ];
+}
+
+- (NSArray<NSDictionary *> *)mobileGooseRows
+{
+    return @[
+        @{ @"kind": @"info", @"title": @"MobileGoose",
+           @"subtitle": @"A transparent SpringBoard overlay walks a goose around the screen with random turns and HONK bubbles (L1ght original, via SileoJailed, after pixelomer's MobileGoose). Stop or respring removes it." },
+        @{ @"kind": @"button", @"title": @"Release the Goose", @"action": @"goose-apply", @"style": @"prominent" },
+        @{ @"kind": @"button", @"title": @"Stop the Goose", @"action": @"goose-stop", @"destructive": @YES },
+    ];
+}
+
 - (NSArray<NSDictionary *> *)statbarRows
 {
     return @[
@@ -17850,6 +18360,29 @@ static const NSInteger kPasscodePreviewRow = 1;
     ];
 }
 
+- (NSArray<NSDictionary *> *)cylinderRows
+{
+    NSString *effect = [NSUserDefaults.standardUserDefaults stringForKey:kSettingsCylinderEffect];
+    return @[
+        @{ @"kind": @"info", @"title": cylinder_effect_summary(effect), @"subtitle": @"Plays while you swipe between home screen pages." },
+        @{ @"kind": @"button", @"title": @"Choose Effect…", @"action": @"cylinder-pick" },
+    ];
+}
+
+- (void)presentCylinderPicker
+{
+    __weak typeof(self) weakSelf = self;
+    CylinderEffectsViewController *picker = [[CylinderEffectsViewController alloc]
+        initWithSetting:[NSUserDefaults.standardUserDefaults stringForKey:kSettingsCylinderEffect]
+               onChange:^(NSString *setting) {
+            [NSUserDefaults.standardUserDefaults setObject:setting forKey:kSettingsCylinderEffect];
+            settings_note_package_configuration_changed(kSettingsCylinderEffect);
+            settings_schedule_live_apply_for_key(kSettingsCylinderEffect);
+            [weakSelf.tableView reloadData];
+        }];
+    [self.navigationController pushViewController:picker animated:YES];
+}
+
 - (void)presentCarrierAliasEditor
 {
     __weak typeof(self) weakSelf = self;
@@ -18068,9 +18601,15 @@ static const NSInteger kPasscodePreviewRow = 1;
         case SectionLiquidGlass: return self.liquidGlassRows;
         case SectionSwitcherAutoClose: return self.switcherAutoCloseRows;
         case SectionCarrierAlias: return self.carrierAliasRows;
+        case SectionCylinder: return self.cylinderRows;
         case SectionLiveWP: return self.liveWPRows;
         case SectionQuickLoader: return self.quickLoaderRows;
         case SectionRepoTweaks: return self.repoTweaksRows;
+        case SectionSnowHelper: return self.snowHelperRows;
+        case SectionShibaPet: return self.shibaPetRows;
+        case SectionCylinderReborn: return self.cylinderRebornRows;
+        case SectionDock3D: return self.dock3DRows;
+        case SectionMobileGoose: return self.mobileGooseRows;
         default: return @[];
     }
 }
@@ -18098,6 +18637,7 @@ static const NSInteger kPasscodePreviewRow = 1;
         @{ @"title": @"iPad Dock",          @"icon": @"dock.rectangle",                      @"color": [UIColor systemBlueColor],   @"section": @(SectionFloatingDock) },
         @{ @"title": @"Auto-Close Switcher Cards", @"icon": @"rectangle.stack.badge.minus",  @"color": [UIColor systemRedColor],    @"section": @(SectionSwitcherAutoClose) },
         @{ @"title": @"Carrier Alias",      @"icon": @"simcard.2",                           @"color": [UIColor systemGreenColor],  @"section": @(SectionCarrierAlias) },
+        @{ @"title": @"Cylinder",           @"icon": @"cube.transparent",                    @"color": [UIColor systemIndigoColor], @"section": @(SectionCylinder) },
         @{ @"title": @"Location Simulator", @"icon": @"location.fill",                       @"color": [UIColor systemGreenColor],  @"section": @(SectionLocationSim) },
         @{ @"title": @"SnowBoard Lite",     @"icon": @"square.stack.3d.up.fill",             @"color": [UIColor systemCyanColor],   @"section": @(SectionSnowBoardLite) },
         @{ @"title": @"LiveWP",             @"icon": @"play.rectangle.fill",                 @"color": [UIColor systemPurpleColor], @"section": @(SectionLiveWP) },
@@ -18106,6 +18646,11 @@ static const NSInteger kPasscodePreviewRow = 1;
         @{ @"title": @"Powercuff",          @"icon": @"bolt.slash.fill",                     @"color": [UIColor systemOrangeColor], @"section": @(SectionPowercuff) },
         @{ @"title": @"Drag Coefficient",   @"icon": @"dial.medium.fill",                    @"color": [UIColor systemIndigoColor], @"section": @(SectionDragCoefficient) },
         @{ @"title": @"Home Layout Extras", @"icon": @"square.dashed.inset.filled",          @"color": [UIColor systemPurpleColor], @"section": @(SectionLayoutExtras) },
+        @{ @"title": @"Snow Helper",         @"icon": @"snowflake",                            @"color": [UIColor systemCyanColor],   @"section": @(SectionSnowHelper) },
+        @{ @"title": @"ShibaPet",            @"icon": @"pawprint.fill",                        @"color": [UIColor systemOrangeColor], @"section": @(SectionShibaPet) },
+        @{ @"title": @"Cylinder Reborn",     @"icon": @"cube.transparent.fill",               @"color": [UIColor systemTealColor],   @"section": @(SectionCylinderReborn) },
+        @{ @"title": @"Dock 3D",             @"icon": @"dock.rectangle",                       @"color": [UIColor systemIndigoColor], @"section": @(SectionDock3D) },
+        @{ @"title": @"MobileGoose",         @"icon": @"bird.fill",                            @"color": [UIColor systemYellowColor], @"section": @(SectionMobileGoose) },
     ];
 }
 
@@ -18205,6 +18750,10 @@ static BOOL settings_is_mte_hidden_tool(NSDictionary *row)
         @{ @"title": @"Daemon Manager",    @"icon": @"gearshape.2.fill", @"color": [UIColor systemTealColor], @"section": @(-1), @"custom": @"daemons" },
         @{ @"title": @"System Info",       @"icon": @"info.circle.fill", @"color": [UIColor systemGreenColor], @"section": @(-1), @"custom": @"sysinfo" },
         @{ @"title": file_access_applies() ? @"System Cleanup" : @"Cache Cleaner", @"icon": @"trash.fill", @"color": [UIColor systemCyanColor], @"section": @(-1), @"custom": @"cleaner" },
+        // Built-in plugin tools (run on Cyanide's own kernel R/W session).
+        @{ @"title": @"Kernel Manager",    @"icon": @"cpu.fill", @"color": [UIColor systemIndigoColor], @"section": @(-1), @"custom": @"kernelmanager" },
+        @{ @"title": @"Process Memory",    @"icon": @"memorychip.fill", @"color": [UIColor systemPurpleColor], @"section": @(-1), @"custom": @"procmem" },
+        @{ @"title": @"Sileo Repo Browser", @"icon": @"shippingbox.fill", @"color": [UIColor systemOrangeColor], @"section": @(-1), @"custom": @"sileorepo" },
     ];
 }
 
@@ -18418,6 +18967,10 @@ static BOOL settings_is_mte_hidden_tool(NSDictionary *row)
         }
         return @"Adds extra padding and per-icon scaling on top of the stock home/dock layout. Defaults are zero padding and 100% scale (no change). Toggle Enable on and hit Run to apply; values aren't persisted across respring.";
     }
+    if (s == SectionCylinder) {
+        return @"Pages move in 3D while you swipe between them.\n\n"
+               @"Run Cyanide after choosing, and keep it open with the screen on until the run finishes. New icons and pages get the effect too; run it again after moving many icons, adding widgets or changing the size of the home screen grid. A respring removes it until the next run.";
+    }
     if (s == SectionCarrierAlias) {
         return @"Shows your own names for your carriers. A name follows the carrier, not the SIM slot, so it stays right when eSIMs trade places. "
                @"Only the label changes; service and signal are untouched.\n\n"
@@ -18528,6 +19081,21 @@ static BOOL settings_is_mte_hidden_tool(NSDictionary *row)
     }
     if (s == SectionPowercuff) {
         return @"Underclocks the CPU/GPU via thermalmonitord by simulating thermal pressure. Nominal is the daily-use default. Light, Moderate, and Heavy intentionally underclock the CPU more and can make the device feel laggy, especially on older hardware.";
+    }
+    if (s == SectionSnowHelper) {
+        return @"Ported from SnowHelper (jiuyi155/SnowHelper) — Stella-style snow installed purely through Cyanide's SpringBoard session. Parameter changes hot-update while the snowfall is live. A respring removes the snow.";
+    }
+    if (s == SectionShibaPet) {
+        return @"Ported from ShibaPet (fucknima/ShibaPet). The pet lives in its own transparent SpringBoard window and is built only from UIKit objects through RemoteCall. Re-running replaces the old pet; a respring removes it.";
+    }
+    if (s == SectionCylinderReborn) {
+        return @"Ported from Cylinder Reborn (SileoJailed, L1ght original). Keeps a 10 Hz RemoteCall loop while running; Stop restores the stock page layers.";
+    }
+    if (s == SectionDock3D) {
+        return @"Ported from Dock 3D (SileoJailed, L1ght original). Keeps a 2 Hz RemoteCall loop while running so SpringBoard layout passes do not flatten the Dock; Stop restores it.";
+    }
+    if (s == SectionMobileGoose) {
+        return @"Ported from MobileGoose (SileoJailed, L1ght original; after pixelomer's MobileGoose). Keeps a 4 Hz RemoteCall loop while running; Stop hides the overlay.";
     }
     if (s == SectionStatBar) {
         return @"Live overlay. When enabled, StatBar keeps a SpringBoard RemoteCall session open. Refresh rate applies when Cyanide is minimized but the screen is still awake; StatBar pauses while the screen is locked or asleep.";
@@ -22268,6 +22836,46 @@ void cyanide_present_contact(UIViewController *host)
     });
 }
 
+// Built-in plugin tweaks: the Settings buttons drive the same run pipeline as
+// an Installer package (a pending-only run scoped to this one enable key), so
+// the kernel primitive stage, SpringBoard session, live loop and cleanup rules
+// are identical to every other Cyanide tweak.
+- (void)runPluginTweakAction:(NSString *)action
+{
+    if (!settings_device_supported()) return;
+    NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
+    NSString *key = nil;
+    BOOL enable = YES;
+    if ([action isEqualToString:@"snowhelper-apply"]) key = kSettingsSnowHelperEnabled;
+    else if ([action isEqualToString:@"snowhelper-stop"]) { key = kSettingsSnowHelperEnabled; enable = NO; }
+    else if ([action isEqualToString:@"shibapet-apply"]) key = kSettingsShibaPetEnabled;
+    else if ([action isEqualToString:@"shibapet-stop"]) { key = kSettingsShibaPetEnabled; enable = NO; }
+    else if ([action isEqualToString:@"cylinder-apply"]) key = kSettingsCylinderRebornEnabled;
+    else if ([action isEqualToString:@"cylinder-stop"]) { key = kSettingsCylinderRebornEnabled; enable = NO; }
+    else if ([action isEqualToString:@"dock3d-apply"]) key = kSettingsDock3DEnabled;
+    else if ([action isEqualToString:@"dock3d-stop"]) { key = kSettingsDock3DEnabled; enable = NO; }
+    else if ([action isEqualToString:@"goose-apply"]) key = kSettingsMobileGooseEnabled;
+    else if ([action isEqualToString:@"goose-stop"]) { key = kSettingsMobileGooseEnabled; enable = NO; }
+    if (!key) return;
+    [d setBool:enable forKey:key];
+    if (enable) {
+        settings_mark_tweak_needs_apply(key);
+    } else {
+        if ([key isEqualToString:kSettingsCylinderRebornEnabled]) settings_request_cylinder_stop();
+        if ([key isEqualToString:kSettingsDock3DEnabled]) settings_request_dock3d_stop();
+        if ([key isEqualToString:kSettingsMobileGooseEnabled]) settings_request_goose_stop();
+    }
+    [d synchronize];
+    settings_notify_package_queue_changed_async();
+    __weak typeof(self) weakSelf = self;
+    [self presentActivityLogWithCompletion:^{
+        settings_run_pending_actions_for_keys([NSSet setWithObject:key]);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [weakSelf.tableView reloadData];
+        });
+    }];
+}
+
 - (void)runGravityLiteAction:(NSString *)action
 {
     if (!settings_device_supported()) return;
@@ -22788,6 +23396,18 @@ void cyanide_present_contact(UIViewController *host)
                     [self.navigationController pushViewController:fb animated:YES];
                     return;
                 }
+                if ([bundle[@"custom"] isEqualToString:@"kernelmanager"]) {
+                    [self.navigationController pushViewController:[CYKernelManagerViewController new] animated:YES];
+                    return;
+                }
+                if ([bundle[@"custom"] isEqualToString:@"procmem"]) {
+                    [self.navigationController pushViewController:[CYProcMemViewController new] animated:YES];
+                    return;
+                }
+                if ([bundle[@"custom"] isEqualToString:@"sileorepo"]) {
+                    [self.navigationController pushViewController:[CYSileoRepoViewController new] animated:YES];
+                    return;
+                }
                 NSInteger underlying = [bundle[@"section"] integerValue];
                 NSString *pushTitle = bundle[@"title"];
                 SettingsViewController *detail = [[SettingsViewController alloc] initWithUnderlyingSection:underlying
@@ -23035,6 +23655,12 @@ void cyanide_present_contact(UIViewController *host)
         // The number row falls through to the generic number-entry handler.
     }
 
+    if (indexPath.section == SectionCylinder) {
+        NSDictionary *row = [self rowsForSection:indexPath.section][indexPath.row];
+        if ([row[@"action"] isEqualToString:@"cylinder-pick"]) [self presentCylinderPicker];
+        return;
+    }
+
     if (indexPath.section == SectionCarrierAlias) {
         NSDictionary *row = [self rowsForSection:indexPath.section][indexPath.row];
         if ([row[@"action"] isEqualToString:@"carrieralias-edit"]) [self presentCarrierAliasEditor];
@@ -23130,6 +23756,15 @@ void cyanide_present_contact(UIViewController *host)
         NSDictionary *row = [self rowsForSection:indexPath.section][indexPath.row];
         if (![row[@"kind"] isEqualToString:@"button"]) return;
         [self runGravityLiteAction:row[@"action"]];
+        return;
+    }
+
+    if (indexPath.section == SectionSnowHelper || indexPath.section == SectionShibaPet ||
+        indexPath.section == SectionCylinderReborn || indexPath.section == SectionDock3D ||
+        indexPath.section == SectionMobileGoose) {
+        NSDictionary *row = [self rowsForSection:indexPath.section][indexPath.row];
+        if (![row[@"kind"] isEqualToString:@"button"]) return;
+        [self runPluginTweakAction:row[@"action"]];
         return;
     }
 

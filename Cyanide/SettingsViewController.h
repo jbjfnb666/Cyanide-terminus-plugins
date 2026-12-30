@@ -48,6 +48,12 @@ typedef NS_ENUM(NSInteger, SettingsSection) {
     SectionAirDrop,
     SectionLiquidGlass,
     SectionCarrierAlias,
+    SectionSnowHelper,
+    SectionShibaPet,
+    SectionCylinderReborn,
+    SectionDock3D,
+    SectionMobileGoose,
+    SectionCylinder,
     SectionCount,
 };
 
@@ -230,6 +236,25 @@ void settings_mark_tweak_needs_apply(NSString *key);
 // Tools → Apply with Tweaks). settings_sbtools_note: its screen applied the
 // look itself (YES) or it changed and is due again (NO).
 extern NSString * const kSettingsSBToolsWithTweaks;
+
+// Built-in plugin suite (SnowHelper, ShibaPet, Cylinder Reborn, Dock 3D,
+// MobileGoose). Installed like any other Cyanide tweak package; each runs
+// inside Cyanide's own SpringBoard session.
+extern NSString * const kSettingsSnowHelperEnabled;
+extern NSString * const kSettingsSnowHelperColor;
+extern NSString * const kSettingsSnowHelperDensity;
+extern NSString * const kSettingsSnowHelperSpeed;
+extern NSString * const kSettingsSnowHelperWind;
+extern NSString * const kSettingsSnowHelperBehind;
+extern NSString * const kSettingsSnowHelperDock;
+extern NSString * const kSettingsShibaPetEnabled;
+extern NSString * const kSettingsCylinderRebornEnabled;
+extern NSString * const kSettingsCylinderEnabled;
+extern NSString * const kSettingsCylinderEffect;
+extern NSString * const kSettingsCylinderRebornStyle;
+extern NSString * const kSettingsDock3DEnabled;
+extern NSString * const kSettingsDock3DIntensityPct;
+extern NSString * const kSettingsMobileGooseEnabled;
 void settings_sbtools_note(BOOL applied);
 // Re-queue already-applied tweaks so they can be applied again without
 // relaunching Cyanide (relaunch-equivalent; clears only process-local applied

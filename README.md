@@ -1,3 +1,9 @@
+> ## Modified fork — derivative-work notice
+>
+> This repository is a **modified version of Cyanide-terminus** by **Kolbicz and contributors** (upstream: <https://github.com/kolbicz/Cyanide-terminus>, base: tag `beta-9` / commit `15ee928`, version **2.0.11**). The upstream project is licensed under **AGPL-3.0** (with GPL-3.0 components and other third-party notices documented below).
+>
+> Modifications by **jbjfnb666**: bundle ID `com.jbjf.cyanide1`, built-in plugin suite ported from community projects (Snow Helper, ShibaPet, Cylinder Reborn, Dock 3D, MobileGoose, Kernel Manager, Process Memory, Sileo Repo Browser), and related settings/docs/tests. Cylinder is kept from upstream Beta 9 (which includes newer fixes from Cylinder-Reborn; original effects by Reed Weichler / Ryan Nair via `vishalvinjapuri/ios-cylinder`). See [`ATTRIBUTION.md`](ATTRIBUTION.md) for the full derivative-work and third-party attribution notice, and [`PLUGINS.md`](PLUGINS.md) for the plugin details.
+
 ## Install
 
 **For iOS 27.0 to 27.2.1 only.** Check [Supported devices](#supported-devices) first.
@@ -19,7 +25,6 @@ https://raw.githubusercontent.com/kolbicz/Cyanide-terminus/main/source.json
 
 **Download .ipa** opens the releases, so you can sign Cyanide yourself. **Install from
 FlekSt0re** opens Cyanide on [FlekStore](https://flekstore.com/Cyanide).
-
 ## Supported devices
 
 **Selected iPhones on iOS 27.0 – 27.2.1, through the Terminus ANE primitive.** Each model and build needs its own offsets, so only the ones listed here work.
